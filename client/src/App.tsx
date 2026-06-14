@@ -25,6 +25,7 @@ import About from "@/pages/About";
 import TrackRecord from "@/pages/TrackRecord";
 import Postmortem from "@/pages/Postmortem";
 import Backtest from "@/pages/Backtest";
+import Calendar from "@/pages/Calendar";
 
 function AppRouter() {
   return (
@@ -37,6 +38,7 @@ function AppRouter() {
       <Route path="/analytics" component={Analytics} />
       <Route path="/postmortem" component={Postmortem} />
       <Route path="/backtest" component={Backtest} />
+      <Route path="/calendar" component={Calendar} />
       <Route path="/historical" component={Historical} />
       <Route path="/historical/:id" component={HistoricalCard} />
       <Route path="/show" component={DailyShow} />

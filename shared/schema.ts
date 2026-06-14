@@ -11,7 +11,10 @@ export const cards = sqliteTable("cards", {
   cardConviction: text("card_conviction"), // HIGH / MEDIUM / LOW
   notes: text("notes"),
   locked: integer("locked", { mode: "boolean" }).notNull().default(false),
-  status: text("status", { enum: ["active", "archived", "completed"] }).notNull().default("active"),
+  // `staged` (PR: Calendar tab) = a future card built ahead of time. Staged
+  // cards are hidden from the main dashboard and auto-promoted to `active` at
+  // 12:01 AM ET on race day (or manually via Promote Now).
+  status: text("status", { enum: ["active", "archived", "completed", "staged"] }).notNull().default("active"),
   archivedAt: text("archived_at"), // ISO timestamp, set when auto-archived
   // PR #41: lock-out timestamp. Set when "Mark Card Complete" flips status to
   // "completed" — grading/payouts go read-only and a card_summaries row is

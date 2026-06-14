@@ -1,0 +1,15 @@
+-- Calendar tab + auto-promote: add a fourth `cards.status` value, `staged`.
+-- A staged card is a future card built ahead of time (graded, bets built,
+-- PDF-ready) that is hidden from the main dashboard and auto-promoted to
+-- `active` at 12:01 AM ET on race day (or manually via Promote Now).
+--
+-- `cards.status` is a plain TEXT column at the SQLite level (the allowed-value
+-- set is enforced only by the Drizzle `enum` + Zod schemas in shared/schema.ts),
+-- so storing the new value needs no DDL change. This file documents the value
+-- alongside the schema; the runtime bootstrap in server/db.ts already ensures
+-- the `status` column exists (idempotent ALTER), mirroring how prior card
+-- columns shipped.
+--
+-- No-op DDL kept for parity with the migrations folder; the column already
+-- accepts arbitrary TEXT.
+-- ALTER TABLE cards: status now ∈ {active, archived, completed, staged}.
