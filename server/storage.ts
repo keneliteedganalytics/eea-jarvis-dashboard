@@ -74,7 +74,7 @@ import type {
 } from "@shared/schema";
 import type { PedigreeSummary } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, isNull, desc, inArray } from "drizzle-orm";
+import { eq, and, isNull, desc, inArray, lte } from "drizzle-orm";
 import { gradeRace, gradeFlags } from "./grading";
 import { DEFAULT_WEIGHTS, PERSONA_V1 } from "./services/eea-config";
 import { buildWagers } from "./services/wagers";
@@ -105,6 +105,10 @@ export interface IStorage {
   updateCard(id: number, patch: Partial<Card>): Card | undefined;
   deleteCard(id: number): void;
   getLockedCards(): Card[];
+  getStagedCards(): Card[];
+  getCardsByStatus(status: Card["status"]): Card[];
+  promoteCard(id: number): Card | undefined;
+  promoteStagedCardsThrough(dateInclusive: string): Card[];
   archiveCard(id: number, archivedAt: string): Card | undefined;
   getArchivedCardsGrouped(): ArchivedCardsGrouped;
   getArchivedCardById(id: number): CardWithRaces | undefined;
@@ -477,6 +481,44 @@ export class DatabaseStorage implements IStorage {
   // ── Archive ───────────────────────────────────────────────────────────────
   getActiveCards(): Card[] {
     return db.select().from(cards).where(eq(cards.status, "active")).all();
+  }
+
+  // ── Staged (Calendar) ───────────────────────────────────────────────────────
+  // Future cards built ahead of time. Hidden from the main dashboard; surfaced
+  // on the Calendar tab and auto-promoted to `active` on race day.
+  getStagedCards(): Card[] {
+    return db.select().from(cards).where(eq(cards.status, "staged")).all();
+  }
+
+  getCardsByStatus(status: Card["status"]): Card[] {
+    return db.select().from(cards).where(eq(cards.status, status)).all();
+  }
+
+  // Flip a single staged card to active. No-op (returns the card unchanged) if
+  // it is not currently staged, so a double-click or a race with the auto-cron
+  // can't corrupt an already-active/archived/completed card.
+  promoteCard(id: number): Card | undefined {
+    const card = this.getCard(id);
+    if (!card) return undefined;
+    if (card.status !== "staged") return card;
+    db.update(cards).set({ status: "active" }).where(eq(cards.id, id)).run();
+    return this.getCard(id);
+  }
+
+  // Promote every staged card whose date is on/before `dateInclusive`
+  // (YYYY-MM-DD). Returns the cards that were flipped. Used by both the manual
+  // bulk endpoint and the ET-midnight auto-promote cron.
+  promoteStagedCardsThrough(dateInclusive: string): Card[] {
+    const due = db
+      .select()
+      .from(cards)
+      .where(and(eq(cards.status, "staged"), lte(cards.date, dateInclusive)))
+      .all();
+    if (due.length > 0) {
+      const ids = due.map((c) => c.id);
+      db.update(cards).set({ status: "active" }).where(inArray(cards.id, ids)).run();
+    }
+    return due;
   }
 
   archiveCard(id: number, archivedAt: string): Card | undefined {

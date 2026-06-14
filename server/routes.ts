@@ -18,6 +18,7 @@ import {
 import type { Card, Settings, Result } from "@shared/schema";
 import { z } from "zod";
 import { backfillNullScoreCards, sweepArchive } from "./services/card-finishing";
+import { etToday } from "./services/et-time";
 import { getOrFetchBias, fetchBias } from "./services/bias-fetcher";
 import { getOrGenerateRaceSummary } from "./services/race-summary";
 import {
@@ -60,6 +61,7 @@ import { startEquibaseIngestCron } from "./services/equibase-cron";
 import { startWeatherCron } from "./services/weather-cron";
 import { startScratchRefreshCron } from "./services/scratch-refresh-cron";
 import { startResultsPollerCron, autoGradeRace } from "./services/results-poller-cron";
+import { startPromoteCron } from "./services/promote-cron";
 import { getMatticeStats } from "./services/mattice-weight";
 import { fetchOtbResults } from "./services/otb-results";
 import { refreshScratchesForCard, isScratchRefreshError } from "./services/scratch-refresh";
@@ -129,6 +131,9 @@ function parseMaybeJson(raw: unknown): unknown {
   }
 }
 
+// Allowed values for GET /api/cards?status=… (mirrors the cards.status enum).
+const CARD_STATUSES = new Set<string>(["active", "archived", "completed", "staged"]);
+
 export async function registerRoutes(
   httpServer: Server,
   app: Express,
@@ -157,6 +162,10 @@ export async function registerRoutes(
   // from offtrackbetting.com and updates each card's bankroll. Kill switch:
   // OTB_POLL_DISABLED=1.
   startResultsPollerCron();
+  // Calendar tab: auto-promote staged cards to active at 12:01 AM ET on race
+  // day. Also runs a catch-up sweep on boot for cards that came due while the
+  // server was down. Runs in all envs (pure DB status flip, no external calls).
+  startPromoteCron(storage);
 
   // PR #43: gate every mutating /api request behind the admin PIN. Registered
   // before any app.post/put/patch/delete so all of them inherit it; GET
@@ -164,11 +173,45 @@ export async function registerRoutes(
   app.use("/api", adminPinGate);
 
   // ── Cards ────────────────────────────────────────────────────────────────
-  // Default to active cards only so the main dashboard never shows past cards.
-  // `?includeArchived=true` returns everything (active + archived).
+  // Default to active cards only so the main dashboard never shows past or
+  // not-yet-due (staged) cards.
+  //   ?status=active|archived|completed|staged → exactly that status
+  //   ?status=all                              → every card, any status
+  //   ?includeArchived=true                    → legacy: all cards (back-compat)
+  // Staged cards are excluded from the default response so they never leak onto
+  // the main dashboard; the Calendar tab fetches them via ?status=staged.
   app.get("/api/cards", (req, res) => {
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
     const includeArchived = req.query.includeArchived === "true";
-    res.json(includeArchived ? storage.getCards() : storage.getActiveCards());
+    if (status === "all" || includeArchived) {
+      return res.json(storage.getCards());
+    }
+    if (status && CARD_STATUSES.has(status)) {
+      return res.json(storage.getCardsByStatus(status as Card["status"]));
+    }
+    res.json(storage.getActiveCards());
+  });
+
+  // Promote every staged card whose date is on/before today (America/New_York)
+  // to active. Mirrors the 12:01 AM ET auto-promote cron; exposed for a manual
+  // "catch up now" trigger. Registered before /api/cards/:id so the literal
+  // path isn't swallowed by the :id matcher.
+  app.post("/api/cards/promote-today", (_req, res) => {
+    const today = etToday();
+    const promoted = storage.promoteStagedCardsThrough(today);
+    res.json({
+      promoted: promoted.map((c) => ({ id: c.id, track: c.track, date: c.date })),
+      count: promoted.length,
+    });
+  });
+
+  // Manual single-card override: flip one staged card to active immediately.
+  app.post("/api/cards/:id/promote", (req, res) => {
+    const id = Number(req.params.id);
+    const card = storage.getCard(id);
+    if (!card) return res.status(404).json({ error: "Card not found" });
+    const updated = storage.promoteCard(id);
+    res.json({ id, status: updated?.status ?? card.status });
   });
 
   // ── Historical archive ─────────────────────────────────────────────────────

@@ -15,7 +15,18 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Mic, Flag, Check, X, Save, Ban, RotateCcw } from "lucide-react";
+import { ArrowLeft, Mic, Flag, Check, X, Save, Ban, RotateCcw, CalendarClock, Zap } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
 const PACE_LANES = ["E", "E/P", "P", "S"];
 
@@ -243,6 +254,76 @@ function RetierHistory({ race }: { race: RaceWithResult }) {
   );
 }
 
+// Staged-card banner + Promote-now control, shown on the card detail surface
+// when the card's status is `staged`.
+function StagedBanner({ card }: { card: CardWithRaces }) {
+  const { toast } = useToast();
+  const promote = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/cards/${card.id}/promote`, {});
+      return res.json() as Promise<{ id: number; status: string }>;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({
+        predicate: (q) => {
+          const k = q.queryKey[0];
+          return typeof k === "string" && k.startsWith("/api/cards");
+        },
+      });
+      toast({ title: "Card promoted", description: `${card.track} · ${card.date} is now ${data.status}.` });
+    },
+    onError: (e: Error) =>
+      toast({ title: "Promote failed", description: e.message, variant: "destructive" }),
+  });
+
+  return (
+    <div
+      className="mt-3 rounded-xl border border-sky-400/40 bg-sky-400/10 p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+      data-testid="staged-banner"
+    >
+      <div className="flex items-start gap-3">
+        <CalendarClock className="h-5 w-5 text-sky-300 shrink-0 mt-0.5" />
+        <div>
+          <div className="font-display font-black text-sky-200 tracking-wide text-sm">
+            📅 STAGED — Scheduled for {card.date}
+          </div>
+          <div className="text-[11px] text-sky-300/80 mt-0.5">
+            Auto-promotes at 12:01 AM ET on race day, or click "Promote Now" to activate immediately.
+          </div>
+        </div>
+      </div>
+      <AlertDialog>
+        <AlertDialogTrigger asChild>
+          <Button
+            className="bg-sky-500 hover:bg-sky-400 text-navy-bg font-display font-bold self-start shrink-0"
+            data-testid="button-promote-now"
+          >
+            <Zap className="h-4 w-4 mr-1.5 shrink-0" /> Promote Now
+          </Button>
+        </AlertDialogTrigger>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Promote this card now?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {card.track} · {card.date} will move from STAGED to ACTIVE and appear on the
+              main dashboard immediately. This skips the 12:01 AM ET auto-promote.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => promote.mutate()}
+              className="bg-gold hover:bg-gold-light text-navy-bg"
+            >
+              Promote now
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
 export default function RaceDetail() {
   const params = useParams<{ cardId?: string; n?: string }>();
   const n = parseInt(params.n ?? "1", 10);
@@ -299,6 +380,8 @@ export default function RaceDetail() {
   return (
     <div className="p-4 sm:p-6 max-w-[1400px] mx-auto pb-28">
       <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-gold hover:text-gold-light" data-testid="link-back"><ArrowLeft className="h-4 w-4" /> Back to card</Link>
+
+      {card.status === "staged" && <StagedBanner card={card} />}
 
       {/* Header */}
       <div className="mt-3 rounded-xl border border-gold/15 bg-navy-card p-5 relative overflow-hidden">
