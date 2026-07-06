@@ -67,6 +67,7 @@ import { fetchOtbResults } from "./services/otb-results";
 import { refreshScratchesForCard, isScratchRefreshError } from "./services/scratch-refresh";
 import { brisnetAdminRouter } from "./routes/brisnet";
 import { manualIngestRouter } from "./routes/manual-ingest";
+import { swingRouter } from "./routes/swing";
 import { runOnDemandIngest } from "./services/on-demand-ingest";
 import {
   runDeepPostmortem,
@@ -1343,6 +1344,9 @@ export async function registerRoutes(
   // POST /api/cards/manual-ingest — drop Brisnet (+ optional Equibase) PPs PDFs
   // for a track+date, run the analyze-card pipeline, land a draft card.
   app.use("/api/cards", manualIngestRouter());
+
+  // ── Swing Scout (stock swing-trading positions + daily briefings) ────────
+  app.use("/api/swing", swingRouter);
 
   // ── Voices proxy ─────────────────────────────────────────────────────────
   app.get("/api/voices", async (_req, res) => {

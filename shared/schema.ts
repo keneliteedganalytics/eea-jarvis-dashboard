@@ -1274,3 +1274,129 @@ export const updatePredictionSchema = z.object({
   tierAssigned: z.enum(["SNIPER", "EDGE", "DUAL", "RECON", "PASS"]).optional(),
   rank: z.number().int().optional(),
 });
+
+// ── Swing Scout (PR: feat/swing-scout) ────────────────────────────────────
+// Stock swing-trading positions and daily scanner briefings. Isolated from
+// the horse-racing tables; no relations to cards/races.
+
+export const swingPositions = sqliteTable("swing_positions", {
+  id:           integer("id").primaryKey({ autoIncrement: true }),
+  ticker:       text("ticker").notNull(),
+  setup:        text("setup").notNull(), // "A" | "B" | "A-cusp"
+  status:       text("status", { enum: ["open", "closed", "cancelled", "watch"] }).notNull().default("open"),
+  openedAt:     text("opened_at").notNull(),
+  closedAt:     text("closed_at"),
+  entryPrice:   real("entry_price").notNull(),
+  plannedEntry: real("planned_entry"),
+  stop:         real("stop").notNull(),
+  target:       real("target").notNull(),
+  shares:       integer("shares").notNull(),
+  riskDollars:  real("risk_dollars").notNull(),
+  earningsDate: text("earnings_date"),
+  hardExitBy:   text("hard_exit_by"),
+  exitPrice:    real("exit_price"),
+  exitReason:   text("exit_reason", { enum: ["target", "stop", "earnings", "manual"] }),
+  pnlDollars:   real("pnl_dollars"),
+  pnlPct:       real("pnl_pct"),
+  notes:        text("notes"),
+  createdAt:    text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt:    text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+export type SwingPosition = typeof swingPositions.$inferSelect;
+export type InsertSwingPosition = typeof swingPositions.$inferInsert;
+
+export const insertSwingPositionSchema = createInsertSchema(swingPositions).omit({
+  id: true, createdAt: true, updatedAt: true,
+});
+
+export const updateSwingPositionSchema = z.object({
+  status: z.enum(["open", "closed", "cancelled", "watch"]).optional(),
+  entryPrice: z.number().positive().optional(),
+  stop: z.number().positive().optional(),
+  target: z.number().positive().optional(),
+  shares: z.number().int().positive().optional(),
+  closedAt: z.string().nullable().optional(),
+  exitPrice: z.number().positive().nullable().optional(),
+  exitReason: z.enum(["target", "stop", "earnings", "manual"]).nullable().optional(),
+  pnlDollars: z.number().nullable().optional(),
+  pnlPct: z.number().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  earningsDate: z.string().nullable().optional(),
+  hardExitBy: z.string().nullable().optional(),
+});
+export type UpdateSwingPosition = z.infer<typeof updateSwingPositionSchema>;
+
+export const swingBriefings = sqliteTable("swing_briefings", {
+  id:          integer("id").primaryKey({ autoIncrement: true }),
+  date:        text("date").notNull().unique(),
+  generatedAt: text("generated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  payloadJson: text("payload_json").notNull(),
+  summaryMd:   text("summary_md").notNull(),
+});
+export type SwingBriefing = typeof swingBriefings.$inferSelect;
+
+export const swingScanCandidates = sqliteTable("swing_scan_candidates", {
+  id:                integer("id").primaryKey({ autoIncrement: true }),
+  briefingId:        integer("briefing_id").notNull().references(() => swingBriefings.id, { onDelete: "cascade" }),
+  ticker:            text("ticker").notNull(),
+  setup:             text("setup").notNull(),
+  scanDate:          text("scan_date").notNull(),
+  close:             real("close").notNull(),
+  suggestedEntry:    real("suggested_entry").notNull(),
+  suggestedStop:     real("suggested_stop").notNull(),
+  suggestedTarget:   real("suggested_target").notNull(),
+  rsi14:             real("rsi14"),
+  atr14:             real("atr14"),
+  ema20:             real("ema20"),
+  distFrom52whPct:   real("dist_from_52wh_pct"),
+  volSurgeX:         real("vol_surge_x"),
+  dollarVolM:        real("dollar_vol_m"),
+  tightness:         real("tightness"),
+  earningsDate:      text("earnings_date"),
+  waitingFor:        text("waiting_for"),
+});
+export type SwingScanCandidate = typeof swingScanCandidates.$inferSelect;
+
+// Structured shape of the JSON payload stored on swing_briefings.payloadJson.
+export interface SwingBriefingPayload {
+  asOfDate: string; // YYYY-MM-DD (ET calendar day the briefing represents)
+  scanDate: string; // YYYY-MM-DD (last OHLCV bar the scanner evaluated)
+  bankroll: number;
+  openPositions: Array<{
+    id: number;
+    ticker: string;
+    setup: string;
+    entryPrice: number;
+    lastPrice: number | null;
+    stop: number;
+    target: number;
+    shares: number;
+    daysHeld: number;
+    unrealizedPnl: number | null;
+    unrealizedPnlPct: number | null;
+    distToStopPct: number | null;
+    distToTargetPct: number | null;
+    earningsDate: string | null;
+    hardExitBy: string | null;
+    daysToHardExit: number | null;
+    urgency: "normal" | "watch" | "exit_soon" | "exit_today";
+    note: string;
+  }>;
+  newFiredSignals: Array<{
+    ticker: string; setup: string; entry: number; stop: number; target: number;
+    rsi14: number | null; distFrom52whPct: number | null; volSurgeX: number | null;
+    earningsDate: string | null; note: string;
+  }>;
+  cuspCandidates: Array<{
+    ticker: string; close: number; entry: number; stop: number; target: number;
+    rsi14: number | null; tightness: number | null; earningsDate: string | null;
+    waitingFor: string; note: string;
+  }>;
+  portfolioSummary: {
+    positionsOpen: number;
+    totalDeployed: number;
+    totalRiskDollars: number;
+    unrealizedPnl: number | null;
+  };
+  headline: string;
+}

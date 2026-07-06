@@ -562,6 +562,67 @@ CREATE TABLE IF NOT EXISTS mattice_predictions (
 );
 CREATE INDEX IF NOT EXISTS idx_mattice_predictions_card ON mattice_predictions(card_id);
 CREATE INDEX IF NOT EXISTS idx_mattice_predictions_race ON mattice_predictions(race_id);
+
+-- ── Swing Scout module (migration 0028) ─────────────────────────────────
+-- Stock swing-trading positions, daily scanner briefings, and archived scan
+-- candidates. Isolated from the horse-racing tables.
+CREATE TABLE IF NOT EXISTS swing_positions (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  ticker        TEXT NOT NULL,
+  setup         TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'open',
+  opened_at     TEXT NOT NULL,
+  closed_at     TEXT,
+  entry_price   REAL NOT NULL,
+  planned_entry REAL,
+  stop          REAL NOT NULL,
+  target        REAL NOT NULL,
+  shares        INTEGER NOT NULL,
+  risk_dollars  REAL NOT NULL,
+  earnings_date TEXT,
+  hard_exit_by  TEXT,
+  exit_price    REAL,
+  exit_reason   TEXT,
+  pnl_dollars   REAL,
+  pnl_pct       REAL,
+  notes         TEXT,
+  created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_swing_positions_status ON swing_positions(status);
+CREATE INDEX IF NOT EXISTS idx_swing_positions_ticker ON swing_positions(ticker);
+
+CREATE TABLE IF NOT EXISTS swing_briefings (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  date         TEXT NOT NULL UNIQUE,
+  generated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  payload_json TEXT NOT NULL,
+  summary_md   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_swing_briefings_date ON swing_briefings(date DESC);
+
+CREATE TABLE IF NOT EXISTS swing_scan_candidates (
+  id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+  briefing_id           INTEGER NOT NULL REFERENCES swing_briefings(id) ON DELETE CASCADE,
+  ticker                TEXT NOT NULL,
+  setup                 TEXT NOT NULL,
+  scan_date             TEXT NOT NULL,
+  close                 REAL NOT NULL,
+  suggested_entry       REAL NOT NULL,
+  suggested_stop        REAL NOT NULL,
+  suggested_target      REAL NOT NULL,
+  rsi14                 REAL,
+  atr14                 REAL,
+  ema20                 REAL,
+  dist_from_52wh_pct    REAL,
+  vol_surge_x           REAL,
+  dollar_vol_m          REAL,
+  tightness             REAL,
+  earnings_date         TEXT,
+  waiting_for           TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_swing_scan_candidates_briefing ON swing_scan_candidates(briefing_id);
+CREATE INDEX IF NOT EXISTS idx_swing_scan_candidates_ticker ON swing_scan_candidates(ticker);
 `);
 
 // Idempotent brisnet_race_pars migration: surface + distance are race-level deep

@@ -26,6 +26,7 @@ import TrackRecord from "@/pages/TrackRecord";
 import Postmortem from "@/pages/Postmortem";
 import Backtest from "@/pages/Backtest";
 import Calendar from "@/pages/Calendar";
+import Swing from "@/pages/Swing";
 
 function AppRouter() {
   return (
@@ -42,6 +43,7 @@ function AppRouter() {
       <Route path="/historical" component={Historical} />
       <Route path="/historical/:id" component={HistoricalCard} />
       <Route path="/show" component={DailyShow} />
+      <Route path="/swing" component={Swing} />
       <Route path="/about" component={About} />
       <Route path="/settings" component={Settings} />
       <Route component={NotFound} />
