@@ -57,6 +57,7 @@ const NAV = [
   { href: "/calendar", label: "Calendar", icon: CalendarDays, testid: "nav-calendar" },
   { href: "/historical", label: "Historical", icon: Archive, testid: "nav-historical", match: "/historical" },
   { href: "/show", label: "Daily Show", icon: Film, testid: "link-daily-show" },
+  { href: "/swing", label: "Swing Scout", icon: TrendingUp, testid: "link-swing" },
   { href: "/about", label: "Meet the Team", icon: Users, testid: "link-about" },
   { href: "/track-record", label: "Track Record", icon: Globe, testid: "link-track-record" },
   { href: "/settings", label: "Settings", icon: SettingsIcon, testid: "nav-settings" },
